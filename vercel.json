@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/maishift-api/:path*",
+      "destination": "https://maimai.shiftpsh.com/api/:path*"
+    },
+    {
+      "source": "/maishift-web/:path*",
+      "destination": "https://maimai.shiftpsh.com/:path*"
+    },
+    {
+      "source": "/sega-jacket/:path*",
+      "destination": "https://maimaidx.jp/maimai-mobile/img/Music/:path*"
+    },
+    {
+      "source": "/sega-icon/:path*",
+      "destination": "https://maimaidx.jp/maimai-mobile/img/Icon/:path*"
+    }
+  ]
+}
