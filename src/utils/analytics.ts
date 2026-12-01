@@ -1,5 +1,32 @@
 import type { Difficulty, MaimaiScore, MaimaiWrappedData, WrappedStats } from '../types/maimai';
 
+export type PercentileMode = 'global' | 'peer';
+
+export function rankTopCharts(
+  scores: MaimaiScore[],
+  mode: PercentileMode = 'global'
+): MaimaiScore[] {
+  return [...scores].sort((a, b) => {
+    const aVal =
+      mode === 'global'
+        ? (a.globalPercentile ?? a.peerPercentile)
+        : (a.peerPercentile ?? a.globalPercentile);
+    const bVal =
+      mode === 'global'
+        ? (b.globalPercentile ?? b.peerPercentile)
+        : (b.peerPercentile ?? b.globalPercentile);
+    const aHas = typeof aVal === 'number';
+    const bHas = typeof bVal === 'number';
+    if (aHas && bHas) {
+      const diff = aVal! - bVal!;
+      if (Math.abs(diff) > 0.05) return diff;
+    } else if (aHas !== bHas) {
+      return aHas ? -1 : 1;
+    }
+    return compareTopCharts(a, b);
+  });
+}
+
 export function parseLevelValue(level: string): number {
   const cleaned = level.trim();
   const isPlus = cleaned.endsWith('+');
@@ -185,6 +212,38 @@ function determinePersona(
   };
 }
 
+export function getTopChartTier(score: MaimaiScore): number {
+  const lv = score.internalLevel ?? parseLevelValue(score.level);
+  const ach = score.achievement;
+  const isAp = score.comboStatus === 'AP' || score.comboStatus === 'AP+';
+
+  if (lv >= 14.5 && isAp) return 6; // 14+ AP
+  if (lv >= 14.0 && ach >= 100.5) return 5; // 14.0+ SSS+ (14.9 > 14.5 > 14.1 > 14.0)
+  if (lv >= 14.1 && ach >= 100.0) return 4; // 14.1+ SSS
+  if (lv >= 13.0 && isAp) return 3; // 13+ / 13 AP
+  if (lv >= 13.5) return 2; // 13+ highest rating
+  return 1;
+}
+
+export function compareTopCharts(a: MaimaiScore, b: MaimaiScore): number {
+  const tierDiff = getTopChartTier(b) - getTopChartTier(a);
+  if (tierDiff !== 0) return tierDiff;
+
+  const tier = getTopChartTier(b);
+  const lvA = a.internalLevel ?? parseLevelValue(a.level);
+  const lvB = b.internalLevel ?? parseLevelValue(b.level);
+
+  if (tier >= 3) {
+    if (lvB !== lvA) return lvB - lvA;
+    return b.achievement - a.achievement;
+  }
+
+  const ratingDiff = computeChartRating(b) - computeChartRating(a);
+  if (Math.abs(ratingDiff) > 0.001) return ratingDiff;
+  if (lvB !== lvA) return lvB - lvA;
+  return b.achievement - a.achievement;
+}
+
 export function computeWrappedStats(data: MaimaiWrappedData): WrappedStats {
   const scores = data.scores ?? [];
   const totalTrackedCharts = scores.length;
@@ -265,39 +324,8 @@ export function computeWrappedStats(data: MaimaiWrappedData): WrappedStats {
     .sort((a, b) => b.count - a.count)
     .slice(0, 5);
 
-function getTopChartTier(score: MaimaiScore): number {
-  const lv = score.internalLevel ?? parseLevelValue(score.level);
-  const ach = score.achievement;
-  const isAp = score.comboStatus === 'AP' || score.comboStatus === 'AP+';
-
-  if (lv >= 14.5 && isAp) return 6; // 14+ AP
-  if (lv >= 14.0 && ach >= 100.5) return 5; // 14.0+ SSS+ (14.9 > 14.5 > 14.1 > 14.0)
-  if (lv >= 14.1 && ach >= 100.0) return 4; // 14.1+ SSS
-  if (lv >= 13.0 && isAp) return 3; // 13+ / 13 AP
-  if (lv >= 13.5) return 2; // 13+ highest rating
-  return 1;
-}
-
-  const topSongs = [...scores]
-    .sort((a, b) => {
-      const tierDiff = getTopChartTier(b) - getTopChartTier(a);
-      if (tierDiff !== 0) return tierDiff;
-
-      const tier = getTopChartTier(b);
-      const lvA = a.internalLevel ?? parseLevelValue(a.level);
-      const lvB = b.internalLevel ?? parseLevelValue(b.level);
-
-      if (tier >= 3) {
-        if (lvB !== lvA) return lvB - lvA;
-        return b.achievement - a.achievement;
-      }
-
-      const ratingDiff = computeChartRating(b) - computeChartRating(a);
-      if (Math.abs(ratingDiff) > 0.001) return ratingDiff;
-      if (lvB !== lvA) return lvB - lvA;
-      return b.achievement - a.achievement;
-    })
-    .slice(0, 5);
+  const topSongs = rankTopCharts(scores, 'global').slice(0, 5);
+  const topSongsByPeer = rankTopCharts(scores, 'peer').slice(0, 5);
 
   const hardestClears = [...scores]
     .filter((s) => s.achievement >= 97.0)
@@ -357,6 +385,7 @@ function getTopChartTier(score: MaimaiScore): number {
     difficultyBreakdown,
     genreBreakdown,
     topSongs,
+    topSongsByPeer,
     mostPlayedCharts,
     hasPlayCountPerChart,
     hardestClears,

@@ -28,6 +28,10 @@ export interface MaimaiScore {
   isRecent?: boolean;
   playDate?: string; // ISO or display date
   jacketUrl?: string;
+  chartId?: string | number;
+  globalPercentile?: number; // % of all players on maishift with >= this rank
+  peerPercentile?: number; // % of peers in same rating band with >= this rank
+  peerBand?: string; // e.g. "15.25k–15.5k"
 }
 
 export interface MaimaiProfile {
@@ -88,6 +92,7 @@ export interface WrappedStats {
     percentage: number;
   }>;
   topSongs: MaimaiScore[];
+  topSongsByPeer: MaimaiScore[];
   mostPlayedCharts: Array<{
     score: MaimaiScore;
     metricLabel: string;

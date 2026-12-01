@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { AlertCircle, KeyRound, Loader2, Moon, Play, Sun } from 'lucide-react';
+import { AlertCircle, HelpCircle, KeyRound, Loader2, Moon, Play, Sun } from 'lucide-react';
 import { fetchMaishiftWrapped } from '../utils/maishift';
 import type { MaimaiWrappedData } from '../types/maimai';
 import type { Theme } from '../App';
 import { CabinetRingMark } from './CabinetRingMark';
 import { DxRatingPlate } from './DxRatingPlate';
 import { GeminiMark } from './GeminiMark';
+import { MaishiftGuideModal } from './MaishiftGuideModal';
 
 interface LandingViewProps {
   theme: Theme;
@@ -16,25 +17,28 @@ interface LandingViewProps {
 
 const PREVIEW_SCORES = [
   {
-    title: 'INTERNET YAMERO',
-    chart: 'Master 13+',
-    ach: '100.8912%',
+    title: "Love's Theme of BADASS ～バッド・アス 愛のテーマ～",
+    chart: 'Master 14.1',
+    ach: '100.5830%',
     rank: 'SSS+',
-    jacketUrl: '/sega-jacket/e7c32e5c2d4300ee.png',
+    peer: 'Top 14.4%',
+    jacketUrl: '/sega-jacket/fd30be82f708758f.png',
   },
   {
-    title: 'OMAKENO Stroke',
+    title: 'Sky Trails',
+    chart: 'Master 14.7',
+    ach: '100.5189%',
+    rank: 'SSS+',
+    peer: 'Top 18.2%',
+    jacketUrl: '/sega-jacket/17afc6f7c4af0a9e.png',
+  },
+  {
+    title: 'TECHNOPOLIS 2085',
     chart: 'Master 13.8',
-    ach: '100.7714%',
-    rank: 'SSS+',
-    jacketUrl: '/sega-jacket/d944767a84263966.png',
-  },
-  {
-    title: '電光刹歌',
-    chart: 'Master 14+',
-    ach: '100.6421%',
-    rank: 'SSS+',
-    jacketUrl: '/sega-jacket/f599316cb38957bd.png',
+    ach: '100.1290%',
+    rank: 'SSS',
+    peer: 'Top 21.5%',
+    jacketUrl: '/sega-jacket/d6b14454a1b5d260.png',
   },
 ];
 
@@ -48,6 +52,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
   const [maishiftKey, setMaishiftKey] = useState('');
   const [maishiftLoading, setMaishiftLoading] = useState(false);
   const [maishiftError, setMaishiftError] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const handleMaishiftFetch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,8 +221,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                       <div className="font-mono text-sm font-medium tabular-nums text-[var(--accent)]">
                         {row.ach}
                       </div>
-                      <div className="text-[11px] font-mono text-[var(--text-secondary)]">
-                        {row.rank}
+                      <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                        {row.peer}
                       </div>
                     </div>
                   </div>
@@ -254,7 +259,17 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-mono text-[var(--text-muted)]">2026 snapshot diff</span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-mono text-[var(--text-muted)]">2026 snapshot diff</span>
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 cursor-pointer"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-[var(--accent-cyan)]" strokeWidth={1.5} />
+                  Visual guide
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleMaishiftFetch} className="grid gap-3 md:grid-cols-12">
@@ -294,10 +309,11 @@ export const LandingView: React.FC<LandingViewProps> = ({
               </div>
             </form>
 
-            <p className="mt-3 text-xs text-[var(--text-muted)]">
-              Tracks plays and score changes from your earliest 2026 snapshot (Jan 1 onward, or
-              your first 2026 maishift sync) up to today. Make sure your profile and past records
-              are set to Public on maishift.
+            <p className="mt-3 text-xs leading-relaxed text-[var(--text-muted)]">
+              maimai DX NET does not track play dates from the start of the year, so 2026-only
+              stats work by comparing against your earliest 2026 (or late-2025) maishift sync. Best
+              results if you synced to maishift near the start of 2026, with your profile and past
+              records set to Public.
             </p>
 
             {maishiftError && (
@@ -376,6 +392,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
         </span>
         <span>Data via maishift • Independent fan project, not affiliated with SEGA</span>
       </footer>
+
+      <MaishiftGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 };

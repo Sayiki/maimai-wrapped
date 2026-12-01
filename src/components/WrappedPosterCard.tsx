@@ -8,6 +8,7 @@ import { DxRatingPlate } from './DxRatingPlate';
 interface WrappedPosterCardProps {
   stats: WrappedStats;
   cardRef: React.RefObject<HTMLDivElement | null>;
+  percentileMode?: 'global' | 'peer';
 }
 
 const RANK_BADGE_STYLES: Record<string, string> = {
@@ -42,8 +43,17 @@ function getTitleBadgeClass(tier?: string): string {
   }
 }
 
-export const WrappedPosterCard: React.FC<WrappedPosterCardProps> = ({ stats, cardRef }) => {
-  const scores = stats.topSongs.length > 0 ? stats.topSongs : [];
+export const WrappedPosterCard: React.FC<WrappedPosterCardProps> = ({
+  stats,
+  cardRef,
+  percentileMode = 'global',
+}) => {
+  const scores =
+    percentileMode === 'peer' && stats.topSongsByPeer.length > 0
+      ? stats.topSongsByPeer
+      : stats.topSongs.length > 0
+        ? stats.topSongs
+        : [];
   const totalCharts = Math.max(1, stats.totalTrackedCharts);
   const apTotal = stats.comboCounts.ap + stats.comboCounts.apPlus;
   const fcTotal = stats.comboCounts.fc + stats.comboCounts.fcPlus + apTotal;
@@ -275,7 +285,11 @@ export const WrappedPosterCard: React.FC<WrappedPosterCardProps> = ({ stats, car
               <div>
                 <div className="text-sm font-medium text-[var(--accent)]">Top 5 plays</div>
                 <div className="text-[11px] text-[var(--text-muted)]">
-                  Ranked by tier and internal level
+                  {percentileMode === 'global' && typeof scores[0]?.globalPercentile === 'number'
+                    ? 'Rarest clears among all players'
+                    : scores[0]?.peerBand
+                      ? `Rarest clears among ${scores[0].peerBand} peers`
+                      : 'Ranked by tier and internal level'}
                 </div>
               </div>
               <span className="font-mono text-xs text-[var(--text-muted)]">01–05</span>
@@ -347,10 +361,19 @@ export const WrappedPosterCard: React.FC<WrappedPosterCardProps> = ({ stats, car
                         {song.achievement.toFixed(4)}%
                       </div>
                       <div className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                        {Math.floor(computeChartRating(song))} rt •{' '}
-                        {song.syncStatus && song.syncStatus !== 'None'
-                          ? song.syncStatus
-                          : rank}
+                        {(() => {
+                          const pct =
+                            percentileMode === 'global'
+                              ? (song.globalPercentile ?? song.peerPercentile)
+                              : (song.peerPercentile ?? song.globalPercentile);
+                          return typeof pct === 'number'
+                            ? `Top ${pct}% • ${Math.floor(computeChartRating(song))} rt`
+                            : `${Math.floor(computeChartRating(song))} rt • ${
+                                song.syncStatus && song.syncStatus !== 'None'
+                                  ? song.syncStatus
+                                  : rank
+                              }`;
+                        })()}
                       </div>
                     </div>
                   </div>

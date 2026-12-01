@@ -102,6 +102,7 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [musicOn, setMusicOn] = useState(true);
   const [volume, setVolume] = useState(25);
+  const [percentileMode, setPercentileMode] = useState<'global' | 'peer'>('global');
   const cardRef = useRef<HTMLDivElement>(null);
   const ytIframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -574,15 +575,44 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
               className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-7 md:p-9 space-y-5"
               style={{ boxShadow: 'var(--card-shadow)' }}
             >
-              <div className="space-y-1">
-                <p className="text-xs font-mono text-[var(--text-muted)]">Peak performances</p>
-                <h2 className="text-3xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-                  Top 5 charts
-                </h2>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-mono text-[var(--text-muted)]">Peak performances</p>
+                  <h2 className="text-3xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
+                    Top 5 charts
+                  </h2>
+                </div>
+                {(stats.topSongs.some((s) => typeof s.globalPercentile === 'number') ||
+                  stats.topSongsByPeer.some((s) => typeof s.peerPercentile === 'number')) && (
+                  <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-0.5 text-[11px] font-mono">
+                    <button
+                      type="button"
+                      onClick={() => setPercentileMode('global')}
+                      className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                        percentileMode === 'global'
+                          ? 'bg-[var(--bg-card)] text-[var(--text-primary)] font-medium shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      All players
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPercentileMode('peer')}
+                      className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                        percentileMode === 'peer'
+                          ? 'bg-[var(--bg-card)] text-[var(--text-primary)] font-medium shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {stats.topSongsByPeer[0]?.peerBand || 'Peer tier'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2.5">
-                {stats.topSongs.map((song, idx) => (
+                {(percentileMode === 'peer' ? stats.topSongsByPeer : stats.topSongs).map((song, idx) => (
                   <div
                     key={`${song.title}-${song.difficulty}-${idx}`}
                     className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3.5 py-3"
@@ -628,8 +658,11 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
                         {song.achievement.toFixed(4)}%
                       </div>
                       <div className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                        {Math.floor(computeChartRating(song))} rt •{' '}
-                        {getRankLabel(song.achievement)}
+                        {percentileMode === 'global' && typeof song.globalPercentile === 'number'
+                          ? `Top ${song.globalPercentile}% of players`
+                          : typeof song.peerPercentile === 'number'
+                            ? `Top ${song.peerPercentile}% (${song.peerBand})`
+                            : `${Math.floor(computeChartRating(song))} rt • ${getRankLabel(song.achievement)}`}
                       </div>
                     </div>
                   </div>
@@ -823,7 +856,7 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
           {/* SLIDE 7: Shareable Poster */}
           {slide === 7 && (
             <div className="space-y-4">
-              <WrappedPosterCard stats={stats} cardRef={cardRef} />
+              <WrappedPosterCard stats={stats} cardRef={cardRef} percentileMode={percentileMode} />
 
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button

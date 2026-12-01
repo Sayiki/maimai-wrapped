@@ -5,6 +5,7 @@ import type {
   MaimaiWrappedData,
   SyncStatus,
 } from '../types/maimai';
+import { compareTopCharts } from './analytics';
 
 interface MaishiftProfileResponse {
   handle: string;
@@ -55,6 +56,122 @@ interface MaishiftSongItem {
   title: string;
   genre?: string;
   jacketUrl?: string;
+}
+
+interface DistributionCounts {
+  LT_94: number;
+  AAA: number;
+  S: number;
+  S_PLUS: number;
+  SS: number;
+  SS_PLUS: number;
+  SSS: number;
+  SSS_PLUS_WITHOUT_AP: number;
+  ALL_PERFECT: number;
+  ALL_PERFECT_PLUS: number;
+}
+
+interface DistributionBand {
+  from: number;
+  to: number;
+  players: number;
+  suppressed: boolean;
+  counts: DistributionCounts | null;
+}
+
+interface ChartDistributionResponse {
+  chartId: number;
+  coarse: DistributionBand[];
+  fine?: DistributionBand[];
+}
+
+function formatBandLabel(from: number, to: number): string {
+  const fmt = (n: number) => `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : n % 250 === 0 ? 2 : 1).replace(/\.00$/, '')}k`;
+  return to >= 20000 ? `${fmt(from)}+` : `${fmt(from)}–${fmt(to)}`;
+}
+
+function countScoresAtOrAbove(
+  c: DistributionCounts,
+  score: MaimaiScore
+): number | null {
+  let countAtOrAbove = c.ALL_PERFECT_PLUS;
+
+  if (score.comboStatus === 'AP+') {
+    // already ALL_PERFECT_PLUS
+  } else if (score.comboStatus === 'AP') {
+    countAtOrAbove += c.ALL_PERFECT;
+  } else if (score.achievement >= 100.5) {
+    countAtOrAbove += c.ALL_PERFECT + c.SSS_PLUS_WITHOUT_AP;
+  } else if (score.achievement >= 100.0) {
+    countAtOrAbove += c.ALL_PERFECT + c.SSS_PLUS_WITHOUT_AP + c.SSS;
+  } else if (score.achievement >= 99.5) {
+    countAtOrAbove += c.ALL_PERFECT + c.SSS_PLUS_WITHOUT_AP + c.SSS + c.SS_PLUS;
+  } else if (score.achievement >= 99.0) {
+    countAtOrAbove += c.ALL_PERFECT + c.SSS_PLUS_WITHOUT_AP + c.SSS + c.SS_PLUS + c.SS;
+  } else if (score.achievement >= 98.0) {
+    countAtOrAbove +=
+      c.ALL_PERFECT + c.SSS_PLUS_WITHOUT_AP + c.SSS + c.SS_PLUS + c.SS + c.S_PLUS;
+  } else if (score.achievement >= 97.0) {
+    countAtOrAbove +=
+      c.ALL_PERFECT + c.SSS_PLUS_WITHOUT_AP + c.SSS + c.SS_PLUS + c.SS + c.S_PLUS + c.S;
+  } else {
+    return null;
+  }
+
+  return countAtOrAbove;
+}
+
+function computeChartPercentiles(
+  score: MaimaiScore,
+  dist: ChartDistributionResponse,
+  playerRating: number
+): {
+  globalPercentile?: number;
+  peerPercentile?: number;
+  peerBand?: string;
+} {
+  const pickBand = (bands?: DistributionBand[]) => {
+    if (!bands || bands.length === 0) return null;
+    const match =
+      bands.find((b) => playerRating >= b.from && playerRating < b.to) ||
+      bands[bands.length - 1];
+    if (!match || match.suppressed || !match.counts || match.players <= 0) return null;
+    return match;
+  };
+
+  let peerPercentile: number | undefined;
+  let peerBand: string | undefined;
+  const band = pickBand(dist.fine) || pickBand(dist.coarse);
+  if (band && band.counts) {
+    const count = countScoresAtOrAbove(band.counts, score);
+    if (count !== null) {
+      const pct = Math.min(100, Math.max(0.1, (count / band.players) * 100));
+      peerPercentile = Math.round(pct * 10) / 10;
+      peerBand = formatBandLabel(band.from, band.to);
+    }
+  }
+
+  let globalPercentile: number | undefined;
+  if (Array.isArray(dist.coarse) && dist.coarse.length > 0) {
+    let totalPlayers = 0;
+    let totalAtOrAbove = 0;
+    for (const b of dist.coarse) {
+      if (b.suppressed || !b.counts || b.players <= 0) continue;
+      const count = countScoresAtOrAbove(b.counts, score);
+      if (count === null) {
+        totalPlayers = 0;
+        break;
+      }
+      totalPlayers += b.players;
+      totalAtOrAbove += count;
+    }
+    if (totalPlayers > 0) {
+      const pct = Math.min(100, Math.max(0.1, (totalAtOrAbove / totalPlayers) * 100));
+      globalPercentile = Math.round(pct * 10) / 10;
+    }
+  }
+
+  return { globalPercentile, peerPercentile, peerBand };
 }
 
 function extractText(val: unknown): string | undefined {
@@ -306,6 +423,7 @@ export async function fetchMaishiftWrapped(
     const internalLevel =
       typeof rawIntLv === 'number' ? (rawIntLv > 20 ? rawIntLv / 10 : rawIntLv) : undefined;
     return {
+      chartId: r.chartId,
       title: r.title,
       genre: formatGenre(meta?.genre),
       difficulty: mapDifficulty(r.difficulty),
@@ -322,6 +440,37 @@ export async function fetchMaishiftWrapped(
       jacketUrl: meta?.jacketUrl,
     };
   });
+
+  // Enrich top 10 candidate charts with peer rating-band distribution (costs 5 units each)
+  const playerRating = profileRes.profile.rating || 0;
+  const distRegion = profileRes.region || 'intl';
+  if (playerRating > 0 && scores.length > 0) {
+    const candidates = [...scores]
+      .filter((s) => s.chartId !== undefined && s.achievement >= 97.0)
+      .sort(compareTopCharts)
+      .slice(0, 10);
+
+    await Promise.all(
+      candidates.map(async (cand) => {
+        try {
+          const dist = await maishiftGet<ChartDistributionResponse>(
+            `/charts/${encodeURIComponent(String(cand.chartId))}/distribution?region=${distRegion}`,
+            apiKey
+          );
+          const pct = computeChartPercentiles(cand, dist, playerRating);
+          if (typeof pct.globalPercentile === 'number') {
+            cand.globalPercentile = pct.globalPercentile;
+          }
+          if (typeof pct.peerPercentile === 'number') {
+            cand.peerPercentile = pct.peerPercentile;
+            cand.peerBand = pct.peerBand;
+          }
+        } catch {
+          // ignore rate-limit or unavailable distribution
+        }
+      })
+    );
+  }
 
   const rawPlayCount = profileRes.profile.playCount;
   const allTimePlayCount =
